@@ -90,7 +90,7 @@
             box-shadow: 0 3px 10px rgba(120, 50, 75, 0.05);
         }
 
-        .result span:last-child {
+        .result > span:last-child {
             font-weight: 700;
             color: #922f57;
             white-space: nowrap;
@@ -107,6 +107,68 @@
             border-radius: 18px;
             font-size: 24px;
             font-weight: 700;
+        }
+
+        .category-info {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .switch {
+            position: relative;
+            display: inline-block;
+            width: 44px;
+            height: 26px;
+            flex-shrink: 0;
+            margin: 0;
+        }
+
+        .switch input {
+            position: absolute;
+            opacity: 0;
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            cursor: pointer;
+        }
+
+        .slider {
+            position: absolute;
+            inset: 0;
+            background-color: #d5cbd0;
+            border-radius: 26px;
+            transition: 0.2s;
+            pointer-events: none;
+        }
+
+        .slider::before {
+            position: absolute;
+            content: "";
+            height: 20px;
+            width: 20px;
+            left: 3px;
+            bottom: 3px;
+            background-color: white;
+            border-radius: 50%;
+            transition: 0.2s;
+        }
+
+        .switch input:checked + .slider {
+            background-color: #b9577e;
+        }
+
+        .switch input:checked + .slider::before {
+            transform: translateX(18px);
+        }
+
+        .switch input:focus-visible + .slider {
+            outline: 2px solid #702b45;
+            outline-offset: 3px;
+        }
+
+        .result.disabled {
+            opacity: 0.5;
         }
 
         @media (max-width: 400px) {
@@ -164,27 +226,45 @@
     </div>
 
     <div class="result">
-        <span>Taxes (30%)</span>
+        <span id="taxes-label">Taxes (30%)</span>
         <span id="taxes">$0.00</span>
     </div>
 
     <div class="result">
-        <span>Business Expenses (20%)</span>
+        <span id="expenses-label">Business Expenses (20%)</span>
         <span id="expenses">$0.00</span>
     </div>
 
-    <div class="result">
-        <span>Personal Pay (35%)</span>
+    <div class="result" id="pay-row">
+        <div class="category-info">
+            <label class="switch">
+                <input type="checkbox" id="pay-toggle" area-label="Enable Personal Pay" checked>
+                <span class="slider"></span>
+            </label>
+            <span id="pay-label">Personal Pay (35%)</span>
+        </div>
         <span id="pay">$0.00</span>
     </div>
 
-    <div class="result">
-        <span>Business Savings (10%)</span>
+    <div class="result" id="businesssavings-row">
+        <div class="category-info">
+            <label class="switch">
+                <input type="checkbox" id="businesssavings-toggle" area-label="Enable Business Savings" checked>
+                <span class="slider"></span>
+            </label>
+            <span id="businesssavings-label">Business Savings (10%)</span>
+        </div>
         <span id="businesssavings">$0.00</span>
     </div>
 
-    <div class="result">
-        <span>Personal Savings (5%)</span>
+    <div class="result" id="personalsavings-row">
+        <div class="category-info">
+            <label class="switch">
+                <input type="checkbox" id="personalsavings-toggle" area-label="Enable Personal Savings" checked>
+                <span class="slider"></span>
+            </label>
+            <span id="personalsavings-label">Personal Savings (5%)</span>
+        </div>
         <span id="personalsavings">$0.00</span>
     </div>
 
@@ -196,13 +276,11 @@
     <script>
         const incomeInput = document.getElementById("income");
 
-        const categories = [
-            ["taxes", 30],
-            ["expenses", 20],
-            ["pay", 35],
-            ["businesssavings", 10],
-            ["personalsavings", 5]
-        ];
+        const payToggle = document.getElementById("pay-toggle");
+        const businessSavingsToggle = document.getElementById("businesssavings-toggle");
+        const personalSavingsToggle = document.getElementById("personalsavings-toggle");
+
+        
 
         const formatMoney = cents =>
             (cents / 100).toLocaleString("en-US", {
@@ -210,24 +288,75 @@
                 currency: "USD"
             });
 
-        incomeInput.addEventListener("input", function () {
+        function calculatePay() {
             const income = Math.max(0, Number(incomeInput.value) || 0);
             const totalCents = Math.round(income * 100);
 
-            let allocated = 0;
+            let taxes = 30;
+            let expenses = 20;
+            let pay = 35;
+            let businessSavings = 10;
+            let personalSavings = 5;
 
-            categories.forEach(([id, percent], index) => {
-                const cents = index === categories.length - 1
-                    ? totalCents - allocated
-                    : Math.round(totalCents * percent / 100);
-                allocated += cents;
-                document.getElementById(id).textContent = formatMoney(cents);
+            let remaining = 0;
+
+            if (!businessSavingsToggle.checked) {
+                remaining += businessSavings;
+                businessSavings = 0;
+            }
+
+            if (!personalSavingsToggle.checked) {
+                remaining += personalSavings;
+                personalSavings = 0;
+            }
+
+            if (payToggle.checked) {
+                pay += remaining;
+            } else {
+                expenses += pay + remaining;
+                pay = 0;
+            }
+
+            categories = [
+                ["taxes", "Taxes", taxes],
+                ["expenses", "Business Expenses", expenses],
+                ["pay", "Personal Pay", pay],
+                ["businesssavings", "Business Savings", businessSavings],
+                ["personalsavings", "Personal Savings", personalSavings]
+            ];
+
+            const amounts = categories.map(([id, name, percent]) =>
+                Math.floor(totalCents * percent / 100)
+            );
+
+            const allocated = amounts.reduce((sum, cents) => sum + cents, 0);
+            const leftover = totalCents - allocated;
+
+            if (payToggle.checked) {
+                amounts[2] += leftover;
+            } else {
+                amounts[1] += leftover;
+            }
+
+            categories.forEach(([id, name, percent], index) => {
+                document.getElementById(id).textContent = formatMoney(amounts[index]);
+                document.getElementById(id + "-label").textContent = `${name} (${percent}%)`;
+                const row = document.getElementById(id + "-row");
+
+                if (row) {
+                    row.classList.toggle("disabled", percent === 0);
+                }
             });
 
-            document.getElementById("total").textContent = 
-            formatMoney(totalCents);
+            document.getElementById("total").textContent = formatMoney(totalCents);
+        }
 
-        });
+        incomeInput.addEventListener("input", calculatePay);
+        payToggle.addEventListener("change", calculatePay);
+        businessSavingsToggle.addEventListener("change", calculatePay);
+        personalSavingsToggle.addEventListener("change", calculatePay);
+
+        calculatePay();
 
         async function checkforupdates() {
             try {
